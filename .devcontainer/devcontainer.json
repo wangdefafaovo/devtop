@@ -1,0 +1,44 @@
+{
+  // devtop — Dev Containers 配置（GitHub Codespaces / VS Code Dev Containers / DevPod 通用）
+  //
+  // 设计说明：不能把 devtop 镜像直接当 devcontainer 镜像 —— Codespaces/VS Code 容器的
+  // /dev/shm 固定为 64MB，KasmVNC 桌面会崩溃。因此这里用 docker-in-docker 在
+  // devcontainer 内部再起 devtop，内层容器由 docker-compose.yml 自由控制 shm_size=5gb。
+  //
+  // 打开仓库后会自动执行 bash deploy.sh（幂等），并把 3000 端口设为自动转发预览。
+  //
+  // ⚠️ Codespaces 的转发端口默认是 private（仅本人可访问，受组织策略限制）。
+  //    想要公开可见，打开后用以下任一方式：
+  //      gh codespace ports visibility 3000:public
+  //      或 PORTS 面板右键 Port Visibility → Public
+  "name": "DevTop 云端桌面",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+      "version": "latest"
+    }
+  },
+  "forwardPorts": [3000, 3001],
+  "portsAttributes": {
+    "3000": {
+      "label": "DevTop 桌面",
+      "onAutoForward": "openPreview"
+    },
+    "3001": {
+      "label": "DevTop 桌面 HTTPS（自签证书）",
+      "onAutoForward": "ignore"
+    }
+  },
+  // 每次 attach 都跑（幂等）：确保桌面容器在运行
+  "postAttachCommand": "bash deploy.sh",
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "8gb",
+    "storage": "32gb"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-azuretools.vscode-docker"]
+    }
+  }
+}

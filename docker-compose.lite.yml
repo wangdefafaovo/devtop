@@ -1,0 +1,39 @@
+---
+# devtop — 受限平台配置（lite）
+#
+# 与 docker-compose.yml 的差别（三处，都是为了能在限制严格的平台上创建容器）：
+#   1. 不挂载宿主 docker.sock      → 容器内没有 Docker-in-Docker（多数 PaaS 不提供该文件）
+#   2. 不设置 seccomp:unconfined   → 部分平台会直接拒绝带此参数的容器
+#   3. 不暴露 3001 HTTPS 端口       → 平台通常只分配一个端口，自签证书也无意义
+#   4. shm 默认 1gb（标准版 5gb）   → 多数平台无法分配 5gb；能调大就调大，桌面更稳
+#
+# 注意：Compose 的 volumes/ports 合并只能追加、无法删除，所以本文件是独立完整配置，
+#       不能用 -f 与 docker-compose.yml 叠加使用。
+#
+# 用法：
+#   bash deploy.sh --lite          # 推荐（会自动处理 .env 与访问地址）
+#   docker compose -f docker-compose.lite.yml up -d
+#
+# 完整可配置项说明见 .env.example
+services:
+  devtop:
+    image: ${DEVTOP_IMAGE:-docker.cnb.cool/fuliai/devtop/base:1.8}
+    container_name: ${CONTAINER_NAME:-devtop}
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Asia/Shanghai}
+      - CUSTOM_USER=${CUSTOM_USER:-admin}
+      - PASSWORD=${PASSWORD:?未设置密码。请复制 .env.example 为 .env 并填写 PASSWORD，或直接运行 bash deploy.sh}
+      - LC_ALL=${LC_ALL:-zh_CN.UTF-8}
+      # 受限平台常无外网或 apt 源不可达，默认跳过依赖补装以免拖慢启动
+      - SKIP_APT_INSTALL=${SKIP_APT_INSTALL:-1}
+    volumes:
+      - ./config:/config
+      - ${WORKSPACE_DIR:-./workspace}:/workspace
+      - ./devtop-init-fix.sh:/custom-cont-init.d/devtop-init-fix.sh:ro
+      - ./assets/config.toml:/defaults/devtop-config/config.toml:ro
+    ports:
+      - ${BIND_ADDR:-0.0.0.0}:${HTTP_PORT:-3000}:3000
+    shm_size: ${SHM_SIZE:-1gb}
+    restart: unless-stopped

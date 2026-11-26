@@ -1,0 +1,37 @@
+# Fly.io 部署配置（best-effort，平台限制见 deploy/paas/README.md）
+#
+# 部署步骤：
+#   1. 改下方 app 名为全球唯一名
+#   2. fly launch --copy-config --no-deploy
+#   3. fly volumes create devtop_config --size 5     # 持久化 /config（占 Fly 卷配额）
+#   4. fly secrets set PASSWORD=你的密码
+#   5. fly deploy
+#   6. 访问 https://<app>.fly.dev
+#
+app = "devtop"
+primary_region = "hkg"   # 香港；按需改 sin/nrt/lax 等
+
+[build]
+  dockerfile = "deploy/paas/Dockerfile"
+
+[env]
+  CUSTOM_USER = "admin"
+  PUID = "1000"
+  PGID = "1000"
+  TZ = "Asia/Shanghai"
+  LC_ALL = "zh_CN.UTF-8"
+  SKIP_APT_INSTALL = "1"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = false      # 桌面不要自动休眠
+  min_machines_running = 1
+
+[[mounts]]
+  source = "devtop_config"
+  destination = "/config"
+
+[[vm]]
+  memory = "4gb"
+  cpus = 2

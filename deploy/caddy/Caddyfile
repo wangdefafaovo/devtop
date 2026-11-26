@@ -1,0 +1,10 @@
+# devtop 反向代理配置（docker-compose.tls.yml 中 Caddy 容器加载）
+# 变量由容器环境注入：DOMAIN（.env 中设置）、UPSTREAM（固定 devtop:3000）
+#
+# Caddy 与 devtop 处于同一 compose 网络，直接走容器网络转发，
+# 无需暴露 3000 到公网（建议 .env 同步设 BIND_ADDR=127.0.0.1）。
+# Caddy v2 的 reverse_proxy 默认透明处理 WebSocket 升级（KasmVNC 依赖），无需额外配置。
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy {$UPSTREAM}
+}

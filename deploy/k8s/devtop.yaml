@@ -1,0 +1,137 @@
+# devtop — Kubernetes 部署清单（配合仓库根目录的 kustomization.yaml 使用，勿单独 apply）
+#
+# 与 docker-compose 版的关键差异：
+#   - /config  改用 PVC 持久化（K8s 无 bind mount）
+#   - /dev/shm 改用内存型 emptyDir（K8s 无 shm_size，且默认 64MB 会让桌面崩溃）
+#   - init 脚本与默认配置来自 ConfigMap（devtop-init，kustomize 自动打包）
+#   - 密码来自 Secret（devtop-secret，kustomize 从 .env 自动生成）
+#
+# ⚠️ 受 Pod Security admission（baseline/restricted）管控的命名空间会拒绝
+#    Unconfined seccomp 配置，Pod 将无法创建。绕过方式：
+#      a) 给命名空间打宽松标签: kubectl label ns <命名空间> pod-security.kubernetes.io/enforce=privileged
+#      b) 删除下方 securityContext.seccompProfile 段（桌面偶发异常，作为最后手段）
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: devtop-config
+  labels:
+    app: devtop
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devtop
+  labels:
+    app: devtop
+spec:
+  replicas: 1
+  strategy:
+    # RWO 卷不支持多副本并行，滚动前先停旧（桌面服务可接受秒级中断）
+    type: Recreate
+  selector:
+    matchLabels:
+      app: devtop
+  template:
+    metadata:
+      labels:
+        app: devtop
+    spec:
+      securityContext:
+        seccompProfile:
+          type: Unconfined
+      containers:
+        - name: devtop
+          image: docker.cnb.cool/fuliai/devtop/base:1.8
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: "Asia/Shanghai"
+            - name: LC_ALL
+              value: "zh_CN.UTF-8"
+            - name: SKIP_APT_INSTALL
+              value: "1"          # 集群网络受限，依赖补装交给镜像版本而非每次启动
+            - name: CUSTOM_USER
+              valueFrom:
+                secretKeyRef:
+                  name: devtop-secret
+                  key: CUSTOM_USER
+                  optional: true
+            - name: PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: devtop-secret
+                  key: PASSWORD
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: shm
+              mountPath: /dev/shm
+            - name: init
+              mountPath: /custom-cont-init.d/devtop-init-fix.sh
+              subPath: devtop-init-fix.sh
+              readOnly: true
+            - name: defaults
+              mountPath: /defaults/devtop-config/config.toml
+              subPath: config.toml
+              readOnly: true
+          resources:
+            requests:
+              cpu: "500m"
+              memory: 2Gi
+            limits:
+              memory: 8Gi
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 30
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: devtop-config
+        - name: shm
+          emptyDir:
+            medium: Memory
+            # 桌面稳定性关键；节点内存不足时 Pod 会被驱逐，届时请调小或加内存
+            sizeLimit: 5Gi
+        - name: init
+          configMap:
+            name: devtop-init
+            defaultMode: 0755
+        - name: defaults
+          configMap:
+            name: devtop-init
+            defaultMode: 0644
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devtop
+  labels:
+    app: devtop
+spec:
+  type: NodePort
+  selector:
+    app: devtop
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+      # nodePort: 30300    # 取消注释可固定节点端口；云上可改 type: LoadBalancer 拿公网入口
+---

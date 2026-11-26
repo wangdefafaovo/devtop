@@ -1,0 +1,34 @@
+# Render Blueprint 配置（best-effort，平台限制见 deploy/paas/README.md）
+#
+# ⚠️ disk（/config 持久化）需要付费实例，免费档没有持久磁盘：重启丢配置
+# ⚠️ 免费档 /dev/shm 有限，长时间桌面会话可能出现异常
+#
+# 部署：Render 控制台 → New → Blueprint → 连接仓库 → Apply。
+# PASSWORD 由 Render 自动生成（generateValue），可在环境变量面板查看。
+#
+services:
+  - type: web
+    name: devtop
+    runtime: docker
+    dockerfilePath: ./deploy/paas/Dockerfile
+    dockerContext: .
+    autoDeploy: true
+    healthCheckPath: /
+    disk:
+      name: devtop-config
+      mountPath: /config
+      sizeGB: 10
+    envVars:
+      - key: CUSTOM_USER
+        value: admin
+      - key: TZ
+        value: Asia/Shanghai
+      - key: LC_ALL
+        value: zh_CN.UTF-8
+      - key: SKIP_APT_INSTALL
+        value: "1"
+      - key: PASSWORD
+        generateValue: true
+    scaling:
+      minInstances: 1
+      maxInstances: 1

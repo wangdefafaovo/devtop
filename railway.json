@@ -1,0 +1,15 @@
+{
+  "$schema": "https://railway.app/railway.schema.json",
+  "comment": "Railway 部署配置（best-effort，平台限制见 deploy/paas/README.md）。面板环境变量建议：PASSWORD（必填）、CUSTOM_USER=admin、RAILWAY_SHM_SIZE_BYTES=5368709120（把容器共享内存提到 5GB，桌面稳定性关键）；Volume 挂载到 /config 可持久化配置。",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "deploy/paas/Dockerfile"
+  },
+  "deploy": {
+    "startCommand": "/init",
+    "healthcheckPath": "/",
+    "healthcheckTimeout": 300,
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 3
+  }
+}

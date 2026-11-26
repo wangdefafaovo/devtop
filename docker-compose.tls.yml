@@ -1,0 +1,41 @@
+---
+# devtop — 可选叠加：Caddy 反向代理 + Let's Encrypt 自动 HTTPS
+#
+# 场景：公网 VPS 上有域名，不想用 3000 明文 HTTP 暴露（Basic Auth 凭据会明文传输）
+#
+# 前置条件：
+#   1. 域名 A 记录已解析到本机公网 IP
+#   2. 宿主 80 / 443 端口空闲且已放行（80 用于 ACME 验证）
+#
+# 用法：
+#   echo "DOMAIN=dev.example.com" >> .env
+#   echo "BIND_ADDR=127.0.0.1"    >> .env   # 让 3000 只监听本机，强制走 HTTPS
+#   docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
+#
+# 之后访问 https://${DOMAIN} 即自动获得有效证书，无需再暴露 3000。
+#
+# ⚠️ 本叠加文件只适用于 docker-compose.yml（标准配置），不支持 lite 版。
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: ${CONTAINER_NAME:-devtop}-caddy
+    environment:
+      - DOMAIN=${DOMAIN:?未设置域名。请先在 .env 中添加 DOMAIN=dev.example.com}
+      # 上游固定为容器网络内的服务名与容器内端口
+      - UPSTREAM=devtop:3000
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/caddy/data:/data
+      - ./deploy/caddy/config:/config
+    ports:
+      - 80:80
+      - 443:443
+      - 443:443/udp    # HTTP/3
+    restart: unless-stopped
+    depends_on:
+      - devtop
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

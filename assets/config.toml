@@ -1,0 +1,14 @@
+# config.toml — Codex CLI 默认配置
+# 由 devtop-init-fix.sh 在容器首次启动时复制到 /config/.codex/config.toml
+# （仅当该文件不存在时，用户自己的配置优先、不会被覆盖）
+#
+# 本文件只含通用偏好，不含任何第三方 API provider 预设。
+# 如需接入 OpenAI 兼容的第三方 API（省钱/免翻墙），参考 README
+# 「Codex 接入第三方 API」章节，按需在本配置或 /config/.codex/config.toml 中追加
+# [model_providers.xxx] 段并创建 auth.json。
+
+model_reasoning_effort = "xhigh"
+approval_policy = "never"
+approvals_reviewer = "user"
+sandbox_mode = "danger-full-access"
+preferred_auth_method = "apikey"

@@ -1,0 +1,28 @@
+# devtop — Gitpod 配置
+#
+# 打开仓库即起桌面：command 阶段执行幂等的 deploy.sh，端口 3000 自动转发并在浏览器打开。
+# 注意点与 Codespaces 相同：Gitpod workspace 容器的 /dev/shm 有限，
+# 因此同样是"workspace 内再起 Docker 容器"的方案（deploy.sh 自动完成）。
+#
+# 账号策略不允许 public 端口时,可将 visibility 改为 private。
+tasks:
+  - name: DevTop 桌面
+    init: |
+      mkdir -p /workspace
+      docker version >/dev/null 2>&1 && echo "[gitpod] Docker 就绪" || echo "[gitpod] 警告: Docker 不可用"
+    command: bash deploy.sh
+
+ports:
+  - name: DevTop 桌面
+    description: KasmVNC 桌面入口
+    port: 3000
+    onOpen: open-browser
+    visibility: public
+  - name: DevTop 桌面 HTTPS（自签证书）
+    description: 一般不使用
+    port: 3001
+    onOpen: ignore
+
+vscode:
+  extensions:
+    - ms-azuretools.vscode-docker

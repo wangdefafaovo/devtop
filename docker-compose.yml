@@ -1,0 +1,56 @@
+---
+# devtop — 云端中文开发桌面（标准配置）
+#
+# 适用：任何支持 Docker 的环境（VPS / 云主机 / NAS / 本地 / CloudStudio 沙箱 / Codespaces 内层）
+# 如果你在有安全策略限制的平台（PaaS、受管 K8s）上，请改用 docker-compose.lite.yml
+#
+# 首次部署推荐直接运行：
+#   bash deploy.sh
+# 它会自动生成 .env、探测平台并选好配置文件。
+#
+# 手动部署：
+#   cp .env.example .env   # 然后编辑 PASSWORD
+#   docker compose up -d
+#
+# 完整可配置项说明见 .env.example
+services:
+  devtop:
+    image: ${DEVTOP_IMAGE:-docker.cnb.cool/fuliai/devtop/base:1.8}
+    container_name: ${CONTAINER_NAME:-devtop}
+    # 关闭 seccomp 限制：GUI（KasmVNC / XFCE）兼容需要。
+    # 若平台拒绝创建容器（提示 seccomp 不被允许），改用 docker-compose.lite.yml。
+    security_opt:
+      - seccomp:${SECCOMP_PROFILE:-unconfined}
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Asia/Shanghai}
+      - CUSTOM_USER=${CUSTOM_USER:-admin}
+      # 必填保护：密码为空时直接拒绝启动，避免桌面无认证暴露到公网
+      - PASSWORD=${PASSWORD:?未设置密码。请复制 .env.example 为 .env 并填写 PASSWORD，或直接运行 bash deploy.sh}
+      - LC_ALL=${LC_ALL:-zh_CN.UTF-8}
+      # 设为 1 跳过容器启动时的 apt 依赖补装（离线/内网环境用）
+      - SKIP_APT_INSTALL=${SKIP_APT_INSTALL:-0}
+    volumes:
+      - ./config:/config
+      # 挂载进桌面的宿主目录（桌面内路径固定为 /workspace）
+      # 默认 ./workspace 在任意平台都安全；deploy.sh 会自动探测宿主 /workspace
+      - ${WORKSPACE_DIR:-./workspace}:/workspace
+      # 共享宿主 Docker（Docker-outside-of-Docker）
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
+      - ./devtop-init-fix.sh:/custom-cont-init.d/devtop-init-fix.sh:ro
+      - ./assets/config.toml:/defaults/devtop-config/config.toml:ro
+    ports:
+      # BIND_ADDR=0.0.0.0 云平台/远程访问必须；配合 Caddy 反代时可改 127.0.0.1
+      - ${BIND_ADDR:-0.0.0.0}:${HTTP_PORT:-3000}:3000
+      # 3001 为 webtop 自带的自签证书 HTTPS，公网建议用 Caddy 反代而非直接暴露
+      - ${BIND_ADDR:-0.0.0.0}:${HTTPS_PORT:-3001}:3001
+    # 共享内存：桌面稳定性关键，卡死/崩溃时优先调大
+    shm_size: ${SHM_SIZE:-5gb}
+    restart: unless-stopped
+    # 限制日志体积，避免长期运行吃满磁盘
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

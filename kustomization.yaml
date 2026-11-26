@@ -1,0 +1,35 @@
+# devtop — Kubernetes 一键部署（kustomize）
+#
+# 适用：自建 K8s、Sealos、KubeSphere、ACK / TKE / EKS / GKE 等任何 K8s 集群
+#
+# 用法（在仓库根目录执行）：
+#   1. 准备密码：cp .env.example .env && 编辑 PASSWORD（留空会导致部署失败/容器不会启动）
+#   2. kubectl apply -k .
+#   3. 查看访问入口：kubectl get svc devtop
+#
+# 说明：
+#   - init 修复脚本与 Codex 默认配置由 configMapGenerator 从仓库文件自动打包
+#   - 凭据（CUSTOM_USER/PASSWORD 等）由 secretGenerator 从 .env 自动生成 Secret
+#   - 两个 Generator 都禁用了内容哈希后缀，清单引用固定名称 devtop-init / devtop-secret；
+#     修改源文件后需重新 apply 才会更新，ConfigMap 内容变更不会自动触发 Pod 滚动，
+#     需要 kubectl rollout restart deployment/devtop 手动滚动
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deploy/k8s/devtop.yaml
+
+configMapGenerator:
+  - name: devtop-init
+    files:
+      - devtop-init-fix.sh=devtop-init-fix.sh
+      - config.toml=assets/config.toml
+    options:
+      disableNameSuffixHash: true
+
+secretGenerator:
+  - name: devtop-secret
+    envs:
+      - .env
+    options:
+      disableNameSuffixHash: true
